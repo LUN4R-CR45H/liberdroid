@@ -14,7 +14,10 @@ object QemuAssets {
         val dest = File(context.filesDir, "qemu")
         val stamp = File(dest, ".stamp")
         val manifest = readAssetText(context, "$ASSET_ROOT/manifest.json")
-        if (stamp.isFile && stamp.readText() == manifest && File(dest, "edk2-aarch64-code.fd").isFile) {
+        if (stamp.isFile && stamp.readText() == manifest &&
+            File(dest, "edk2-aarch64-code.fd").isFile &&
+            File(dest, "efi-virtio.rom").isFile
+        ) {
             return dest
         }
         if (dest.exists()) dest.deleteRecursively()

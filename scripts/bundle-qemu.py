@@ -336,11 +336,18 @@ def main() -> int:
         if rel == "edk2-aarch64-code.fd":
             with open(os.path.join(assets_qemu, "edk2-aarch64-code.fd"), "wb") as f:
                 f.write(payload)
+        elif "/" not in rel and rel.endswith(".rom"):
+            # Option ROMs (efi-virtio.rom, pxe-*.rom, ...): QEMU looks them up
+            # in the -L directory when it realizes PCI devices such as
+            # virtio-net-pci.
+            with open(os.path.join(assets_qemu, rel), "wb") as f:
+                f.write(payload)
         elif rel.startswith("keymaps/") and "/" not in rel[len("keymaps/"):]:
             with open(os.path.join(assets_qemu, "keymaps", posixpath.basename(rel)), "wb") as f:
                 f.write(payload)
 
     meta = {
+        "dataVersion": 2,
         "abi": abi,
         "termux_arch": termux_arch,
         "package": args.package,
@@ -351,7 +358,7 @@ def main() -> int:
     with open(os.path.join(assets_qemu, "manifest.json"), "w") as f:
         json.dump(meta, f, indent=2)
     log(f"Wrote {out_dir}: {len(present)} libraries, {total / 1e6:.1f} MB uncompressed")
-    log(f"Wrote {assets_qemu} (firmware + keymaps)")
+    log(f"Wrote {assets_qemu} (firmware + option ROMs + keymaps)")
     if not args.keep:
         shutil.rmtree(os.path.join(args.cache, "index"), ignore_errors=True)
     return 0
