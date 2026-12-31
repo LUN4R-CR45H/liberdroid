@@ -41,7 +41,7 @@ Verified on the development sandbox:
   11.1.4 (`qemu-system-aarch64-headless` from Termux) plus its 69 shared
   dependencies, patched so Android's linker can load them from the APK's
   native library directory; EDK2 firmware and VNC keymaps are put in assets.
-- The debug APK compiles (**26.9 MB** — the image is not inside; it unpacks
+- The debug APK compiles (**about 32 MB** — the image is not inside; it unpacks
   to about 150 MB of native code and firmware on the device).
 
 Not verified here: running the APK on a real ARM64 Android device or emulator.
