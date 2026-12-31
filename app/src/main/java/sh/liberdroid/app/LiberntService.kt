@@ -154,6 +154,7 @@ class LiberntService : Service() {
             env["HOME"] = filesDir.absolutePath
             env["TMPDIR"] = cacheDir.absolutePath
 
+            appendLog("--- launching QEMU: " + cmd.joinToString(" ") + "\n")
             val p = pb.start()
             process = p
 
@@ -172,9 +173,12 @@ class LiberntService : Service() {
                 }
             }
             if (!ready) {
-                if (p.isAlive) p.destroy()
-                val code = p.waitFor(5, TimeUnit.SECONDS)
-                fail("QEMU exited before it was ready (status $code). Open the menu to see the log.")
+                val alive = p.isAlive
+                if (alive) p.destroy()
+                val exited = p.waitFor(5, TimeUnit.SECONDS)
+                val code = if (exited) p.exitValue().toString() else "still running, killed"
+                appendLog("--- QEMU did not open its VNC port (exit=$code)\n")
+                fail("QEMU did not start (exit=$code). Open View QEMU log for details.")
                 return
             }
             vncPort = port
@@ -189,9 +193,17 @@ class LiberntService : Service() {
             }
             stopSelf()
         } catch (e: Exception) {
+            appendLog("--- launcher exception: ${e}\n${e.stackTraceToString()}\n")
             if (!stopping) fail(e.message ?: e.javaClass.simpleName)
         } finally {
             worker = null
+        }
+    }
+
+    private fun appendLog(text: String) {
+        try {
+            File(filesDir, "qemu.log").appendText(text)
+        } catch (_: Exception) {
         }
     }
 

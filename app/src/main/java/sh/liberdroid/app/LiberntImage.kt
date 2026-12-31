@@ -125,9 +125,7 @@ object LiberntImage {
                     magic[1] == 'K'.code.toByte() && magic[2] == 3.toByte() && magic[3] == 4.toByte()
                 if (isZip) {
                     // Wrap the already-open stream in a zip reader.
-                    extractFromZip(input, tmp, progress) { rawTotal ->
-                        if (total > 0) total else rawTotal
-                    }
+                    extractFromZip(input, tmp, progress) { rawTotal -> rawTotal }
                 } else {
                     copyStream(input, tmp, progress) { total }
                 }
