@@ -7,6 +7,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * A small RFB (VNC) 3.8 client that only requests Raw framebuffer updates.
@@ -35,8 +37,27 @@ class VncClient(
 
     @Volatile private var closed = false
 
+    // Socket writes go through this single thread: pointer/key events come
+    // from the UI thread and Android forbids network I/O there
+    // (NetworkOnMainThreadException). One writer also keeps protocol order.
+    private val writer = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "VncWriter").apply { isDaemon = true }
+    }
+
+    private fun enqueue(block: () -> Unit) {
+        if (closed) return
+        try {
+            writer.execute(block)
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
     fun shutdown() {
         closed = true
+        try {
+            writer.shutdown()
+        } catch (_: Throwable) {
+        }
         try {
             socket?.close()
         } catch (_: IOException) {
@@ -44,50 +65,56 @@ class VncClient(
     }
 
     fun requestUpdate(full: Boolean = false) {
-        synchronized(this) {
-            val out = output ?: return
-            if (closed || width == 0 || height == 0) return
-            try {
-                writeU8(out, 3) // FramebufferUpdateRequest
-                writeU8(out, if (full) 0 else 1)
-                writeU16(out, 0)
-                writeU16(out, 0)
-                writeU16(out, width)
-                writeU16(out, height)
-                out.flush()
-            } catch (_: IOException) {
+        enqueue {
+            synchronized(this) {
+                val out = output ?: return@synchronized
+                if (closed || width == 0 || height == 0) return@synchronized
+                try {
+                    writeU8(out, 3) // FramebufferUpdateRequest
+                    writeU8(out, if (full) 0 else 1)
+                    writeU16(out, 0)
+                    writeU16(out, 0)
+                    writeU16(out, width)
+                    writeU16(out, height)
+                    out.flush()
+                } catch (_: IOException) {
+                }
             }
         }
     }
 
     /** buttonMask bits: 1 = left, 2 = middle, 4 = right, 8 = wheel up, 16 = wheel down. */
     fun pointer(buttonMask: Int, x: Int, y: Int) {
-        synchronized(this) {
-            val out = output ?: return
-            if (closed) return
-            try {
-                writeU8(out, 5) // PointerEvent
-                writeU8(out, buttonMask and 0xff)
-                writeU16(out, x.coerceIn(0, maxOf(0, width - 1)))
-                writeU16(out, y.coerceIn(0, maxOf(0, height - 1)))
-                out.flush()
-            } catch (_: IOException) {
+        enqueue {
+            synchronized(this) {
+                val out = output ?: return@synchronized
+                if (closed || width == 0 || height == 0) return@synchronized
+                try {
+                    writeU8(out, 5) // PointerEvent
+                    writeU8(out, buttonMask and 0xff)
+                    writeU16(out, x.coerceIn(0, maxOf(0, width - 1)))
+                    writeU16(out, y.coerceIn(0, maxOf(0, height - 1)))
+                    out.flush()
+                } catch (_: IOException) {
+                }
             }
         }
     }
 
     fun key(keysym: Int, down: Boolean) {
-        synchronized(this) {
-            val out = output ?: return
-            if (closed) return
-            try {
-                writeU8(out, 4) // KeyEvent
-                writeU8(out, if (down) 1 else 0)
-                writeU8(out, 0)
-                writeU8(out, 0)
-                writeU32(out, keysym)
-                out.flush()
-            } catch (_: IOException) {
+        enqueue {
+            synchronized(this) {
+                val out = output ?: return@synchronized
+                if (closed || width == 0 || height == 0) return@synchronized
+                try {
+                    writeU8(out, 4) // KeyEvent
+                    writeU8(out, if (down) 1 else 0)
+                    writeU8(out, 0)
+                    writeU8(out, 0)
+                    writeU32(out, keysym)
+                    out.flush()
+                } catch (_: IOException) {
+                }
             }
         }
     }
@@ -119,6 +146,10 @@ class VncClient(
             } catch (_: IOException) {
             }
             output = null
+            try {
+                writer.shutdown()
+            } catch (_: Throwable) {
+            }
             listener.onDisconnected(if (wasClosed) null else reason)
         }
     }
